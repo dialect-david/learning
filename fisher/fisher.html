@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Fisher exact test — one-sided regression gate</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--bg:#fff;--fg:#1a1a1a;--mute:#666;--line:#ddd;--band:#4a7fb5;--pass:#2e8b57;--fail:#c0392b;--warn:#b8860b;--hi:#eef3fa}
+  @media(prefers-color-scheme:dark){:root{--bg:#121417;--fg:#e8e8e8;--mute:#999;--line:#333;--band:#6fa3d8;--pass:#4caf7a;--fail:#e06060;--warn:#d4a53a;--hi:#1e2633}}
+  body{font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:820px;margin:2rem auto;padding:0 1rem}
+  h1{font-size:1.3rem;margin:0 0 1rem}
+  h3{margin:.2rem 0}
+  .row{display:grid;grid-template-columns:150px 1fr 90px;gap:.6rem;align-items:center;margin:.4rem 0}
+  input[type=range]{width:100%}
+  output{font-variant-numeric:tabular-nums;text-align:right;font-size:.9rem}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin:1rem 0}
+  table{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.9rem;width:100%}
+  th,td{padding:.25rem .5rem;text-align:right;border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child{text-align:left}
+  tr.cur{background:var(--hi);font-weight:600}
+  td.BLOCK{color:var(--fail)}td.ALLOW{color:var(--pass)}
+  .two{width:auto}.two td,.two th{text-align:center;padding:.4rem .8rem}.two td.tot,.two th.tot{color:var(--mute)}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem;margin:1rem 0}
+  .stat{border:1px solid var(--line);border-radius:4px;padding:.5rem}
+  .stat b{display:block;font-size:1.2rem;font-variant-numeric:tabular-nums}
+  .stat span{color:var(--mute);font-size:.8rem}
+  .verdict{font-weight:600;padding:.4rem .6rem;border-radius:4px;display:inline-block;margin:.3rem 0 1rem}
+  .BLOCK{background:var(--fail);color:#fff}.ALLOW{background:var(--pass);color:#fff}
+  .pmf{display:flex;align-items:flex-end;gap:3px;height:120px;border-bottom:1px solid var(--line);margin:.8rem 0 .2rem}
+  .pmf div{flex:1;background:var(--line);position:relative;min-width:6px}
+  .pmf div.tail{background:var(--fail)}
+  .pmf div.obs{outline:2px solid var(--fg)}
+  .pmf div span{position:absolute;top:100%;left:0;right:0;text-align:center;font-size:.7rem;color:var(--mute)}
+  pre{background:var(--hi);padding:.6rem;border-radius:4px;overflow:auto;font-size:.85rem}
+  details{margin-top:1rem;color:var(--mute)}
+  a{color:var(--band)}
+</style>
+</head>
+<body>
+<h1>Fisher exact test — one-sided regression gate</h1>
+
+<div class="row"><label for="bn">baseline runs</label><input id="bn" type="range" min="1" max="60" value="5"><output id="bnO"></output></div>
+<div class="row"><label for="bx">baseline passes</label><input id="bx" type="range" min="0" max="5" value="5"><output id="bxO"></output></div>
+<div class="row"><label for="cn">candidate runs</label><input id="cn" type="range" min="1" max="60" value="5"><output id="cnO"></output></div>
+<div class="row"><label for="cx">candidate passes</label><input id="cx" type="range" min="0" max="5" value="2"><output id="cxO"></output></div>
+<div class="row"><label for="a">α (block if p &lt; α)</label><input id="a" type="range" min="1" max="20" value="5"><output id="aO"></output></div>
+
+<div class="grid">
+  <div>
+    <h3>2×2 table</h3>
+    <table class="two" id="two"></table>
+  </div>
+  <div>
+    <h3>null distribution of candidate passes</h3>
+    <div class="pmf" id="pmf"></div>
+    <div style="font-size:.8rem;color:var(--mute)">red = as bad or worse than observed (summed = p). outlined = observed.</div>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><span>baseline rate</span><b id="sB"></b></div>
+  <div class="stat"><span>candidate rate</span><b id="sC"></b></div>
+  <div class="stat"><span>one-sided p</span><b id="sP"></b></div>
+</div>
+<p id="words" style="margin:.2rem 0 .8rem"></p>
+<div>gate: <span class="verdict" id="verdict"></span> <span id="rule" style="color:var(--mute);font-size:.85rem"></span></div>
+
+<h3>where the gate trips (this baseline, this candidate k)</h3>
+<table id="sweep"></table>
+
+<details><summary>formula</summary>
+<pre>            pass   fail
+baseline     a      b     | n₁ = a+b
+candidate    c      d     | n₂ = c+d
+             K           N = n₁+n₂,  K = a+c total passes
+
+H₀: both arms share one pass rate. Fix the margins; then the
+candidate pass count X is hypergeometric:
+
+P(X = x) = C(K, x) · C(N−K, n₂−x) / C(N, n₂)
+
+one-sided p = P(X ≤ c)   (candidate this bad or worse, by chance)</pre>
+<p>One-sided because the gate only cares about regressions. A candidate that is <i>better</i> never blocks.</p>
+<p>Fisher conditions on the margins and is discrete, so it is conservative: real false-block rate is below α. That leans "allow" — intended. Price: at k=5 vs k=5 it only fires on near-collapse. Pooling a longer baseline history is the cheapest way to add power.</p>
+<p>Many cases × α: each case is its own test, so a 100-case suite with α=0.05 expects ~5 false blocks even with no regression. Lower α, Holm-correct, or gate on a pooled suite-level table.</p>
+<p>Pairs with the <a href="../wilson/wilson.html">Wilson floor</a>: Fisher says "not worse than before", floor says "how good is it at all".</p>
+</details>
+
+<script>
+const LF=[0];for(let i=1;i<=200;i++)LF[i]=LF[i-1]+Math.log(i);
+const lC=(n,k)=>LF[n]-LF[k]-LF[n-k];
+function pmf(N,K,n2){
+  const lo=Math.max(0,n2-(N-K)),hi=Math.min(K,n2),out=[];
+  for(let x=lo;x<=hi;x++)out.push({x,p:Math.exp(lC(K,x)+lC(N-K,n2-x)-lC(N,n2))});
+  return out;
+}
+function fisherLower(a,b,c,d){
+  const N=a+b+c+d,K=a+c,n2=c+d,dist=pmf(N,K,n2);
+  return {p:dist.filter(o=>o.x<=c).reduce((s,o)=>s+o.p,0),dist};
+}
+const pct=v=>(v*100).toFixed(1)+'%';
+const fmtP=p=>p<0.001?p.toExponential(2):p.toFixed(3);
+const $=id=>document.getElementById(id);
+
+function render(){
+  const bn=+$('bn').value,cn=+$('cn').value;
+  $('bx').max=bn;if(+$('bx').value>bn)$('bx').value=bn;
+  $('cx').max=cn;if(+$('cx').value>cn)$('cx').value=cn;
+  const bx=+$('bx').value,cx=+$('cx').value,alpha=+$('a').value/100;
+  const a=bx,b=bn-bx,c=cx,d=cn-cx;
+  const {p,dist}=fisherLower(a,b,c,d);
+  const v=p<alpha?'BLOCK':'ALLOW';
+
+  $('bnO').value=bn;$('bxO').value=bx;$('cnO').value=cn;$('cxO').value=cx;$('aO').value=alpha.toFixed(2);
+  $('two').innerHTML=`<tr><th></th><th>pass</th><th>fail</th><th class="tot">n</th></tr>
+    <tr><th>baseline</th><td>${a}</td><td>${b}</td><td class="tot">${bn}</td></tr>
+    <tr><th>candidate</th><td>${c}</td><td>${d}</td><td class="tot">${cn}</td></tr>
+    <tr><th class="tot">total</th><td class="tot">${a+c}</td><td class="tot">${b+d}</td><td class="tot">${bn+cn}</td></tr>`;
+  const mx=Math.max(...dist.map(o=>o.p));
+  $('pmf').innerHTML=dist.map(o=>`<div class="${o.x<=c?'tail':''} ${o.x===c?'obs':''}" style="height:${(o.p/mx*100).toFixed(1)}%" title="P(X=${o.x})=${fmtP(o.p)}"><span>${o.x}</span></div>`).join('');
+  $('sB').textContent=`${a}/${bn} = ${pct(a/bn)}`;
+  $('sC').textContent=`${c}/${cn} = ${pct(c/cn)}`;
+  $('sP').textContent=fmtP(p);
+  $('verdict').textContent=v;$('verdict').className='verdict '+v;
+  $('rule').textContent=`p ${fmtP(p)} ${p<alpha?'<':'≥'} α ${alpha.toFixed(2)}`;
+
+  const drop=a/bn-c/cn;
+  $('words').innerHTML=
+    `Baseline passed <b>${a} of ${bn}</b>, candidate <b>${c} of ${cn}</b>${drop>0?` — a ${pct(drop)} drop`:drop<0?` — actually better`:` — same rate`}. `+
+    `Pretend nothing changed and both arms share one true pass rate. Shuffle the ${a+c} passes and ${b+d} fails across the two arms at random: `+
+    `how often does the candidate end up with <b>${c} or fewer</b> passes? Answer: <b>${pct(p)}</b> of the time. `+
+    (v==='BLOCK'
+      ?`That is rarer than α, so "just noise" is hard to believe → <b>block</b>.`
+      :`Chance alone explains this ${pct(p)} of the time, which is not rare enough → <b>allow</b>. The gate stays open unless the drop is near-impossible by luck.`);
+
+  let h='<tr><th>candidate x/k</th><th>rate</th><th>drop</th><th>p</th><th>gate</th></tr>';
+  for(let x=cn;x>=0;x--){
+    const r=fisherLower(a,b,x,cn-x),g=r.p<alpha?'BLOCK':'ALLOW';
+    h+=`<tr class="${x===c?'cur':''}"><td>${x}/${cn}</td><td>${pct(x/cn)}</td><td>${pct(a/bn-x/cn)}</td><td>${fmtP(r.p)}</td><td class="${g}">${g}</td></tr>`;
+  }
+  $('sweep').innerHTML=h;
+}
+['bn','bx','cn','cx','a'].forEach(id=>$(id).addEventListener('input',render));
+render();
+</script>
+</body>
+</html>
