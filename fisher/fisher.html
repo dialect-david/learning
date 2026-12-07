@@ -126,12 +126,11 @@ function render(){
 
   const drop=a/bn-c/cn;
   $('words').innerHTML=
-    `Baseline passed <b>${a} of ${bn}</b>, candidate <b>${c} of ${cn}</b>${drop>0?` — a ${pct(drop)} drop`:drop<0?` — actually better`:` — same rate`}. `+
-    `Pretend nothing changed and both arms share one true pass rate. Shuffle the ${a+c} passes and ${b+d} fails across the two arms at random: `+
-    `how often does the candidate end up with <b>${c} or fewer</b> passes? Answer: <b>${pct(p)}</b> of the time. `+
+    `Baseline <b>${a} of ${bn}</b>, candidate <b>${c} of ${cn}</b>${drop>0?` — a ${pct(drop)} drop`:drop<0?` — actually better`:` — same rate`}. `+
+    `If nothing really changed, pure luck would produce a result this bad <b>${pct(p)}</b> of the time. `+
     (v==='BLOCK'
-      ?`That is rarer than α, so "just noise" is hard to believe → <b>block</b>.`
-      :`Chance alone explains this ${pct(p)} of the time, which is not rare enough → <b>allow</b>. The gate stays open unless the drop is near-impossible by luck.`);
+      ?`That is rare enough to call it a real regression → <b>block</b>.`
+      :`That is too common to blame on anything but noise → <b>allow</b>.`);
 
   let h='<tr><th>candidate x/k</th><th>rate</th><th>drop</th><th>p</th><th>gate</th></tr>';
   for(let x=cn;x>=0;x--){
