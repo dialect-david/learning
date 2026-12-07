@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wilson score interval</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :root{--bg:#fff;--fg:#1a1a1a;--mute:#666;--line:#ddd;--band:#4a7fb5;--pass:#2e8b57;--fail:#c0392b;--warn:#b8860b;--hi:#eef3fa}
+  @media(prefers-color-scheme:dark){:root{--bg:#121417;--fg:#e8e8e8;--mute:#999;--line:#333;--band:#6fa3d8;--pass:#4caf7a;--fail:#e06060;--warn:#d4a53a;--hi:#1e2633}}
+  body{font:15px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg);max-width:820px;margin:2rem auto;padding:0 1rem}
+  h1{font-size:1.3rem;margin:0 0 1rem}
+  .row{display:grid;grid-template-columns:110px 1fr 130px;gap:.6rem;align-items:center;margin:.4rem 0}
+  input[type=range]{width:100%}
+  output{font-variant-numeric:tabular-nums;text-align:right;font-size:.9rem}
+  .bar{position:relative;height:28px;border:1px solid var(--line);border-radius:4px;margin:1.2rem 0 .3rem}
+  .band{position:absolute;top:0;bottom:0;background:var(--band);opacity:.45}
+  .tick{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--fg)}
+  .thr{position:absolute;top:-8px;bottom:-8px;width:0;border-left:2px dashed var(--warn)}
+  .axis{display:flex;justify-content:space-between;font-size:.8rem;color:var(--mute)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:.5rem;margin:1rem 0}
+  .stat{border:1px solid var(--line);border-radius:4px;padding:.5rem}
+  .stat b{display:block;font-size:1.2rem;font-variant-numeric:tabular-nums}
+  .stat span{color:var(--mute);font-size:.8rem}
+  .verdict{font-weight:600;padding:.4rem .6rem;border-radius:4px;display:inline-block;margin:.3rem 0 1rem}
+  .PASS{background:var(--pass);color:#fff}.FAIL{background:var(--fail);color:#fff}.UNCLEAR{background:var(--warn);color:#fff}
+  table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:.9rem;margin:.5rem 0 1.5rem}
+  th,td{padding:.25rem .5rem;text-align:right;border-bottom:1px solid var(--line)}
+  th:first-child,td:first-child{text-align:left}
+  tr.cur{background:var(--hi);font-weight:600}
+  td.PASS{color:var(--pass)}td.FAIL{color:var(--fail)}td.UNCLEAR{color:var(--warn)}
+  .tables{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+  pre{background:var(--hi);padding:.6rem;border-radius:4px;overflow:auto;font-size:.85rem}
+  details{margin-top:1rem;color:var(--mute)}
+</style>
+</head>
+<body>
+<h1>Wilson score interval — eval floor calculator</h1>
+
+<div class="row"><label for="n">runs k</label><input id="n" type="range" min="1" max="50" value="5"><output id="nO"></output></div>
+<div class="row"><label for="x">passes</label><input id="x" type="range" min="0" max="5" value="4"><output id="xO"></output></div>
+<div class="row"><label for="c">confidence</label><input id="c" type="range" min="80" max="99" value="95"><output id="cO"></output></div>
+<div class="row"><label for="t">threshold</label><input id="t" type="range" min="0" max="100" value="70"><output id="tO"></output></div>
+
+<div class="bar"><div class="band" id="band"></div><div class="tick" id="phat"></div><div class="thr" id="thr"></div></div>
+<div class="axis"><span>0%</span><span>50%</span><span>100%</span></div>
+
+<div class="stats">
+  <div class="stat"><span>p̂ (observed)</span><b id="sP"></b></div>
+  <div class="stat"><span>floor (lower)</span><b id="sL"></b></div>
+  <div class="stat"><span>centre</span><b id="sC"></b></div>
+  <div class="stat"><span>ceiling (upper)</span><b id="sU"></b></div>
+</div>
+<p id="words" style="margin:.2rem 0 .8rem"></p>
+<div>verdict vs threshold: <span class="verdict" id="verdict"></span> <span id="rule" style="color:var(--mute);font-size:.85rem"></span></div>
+
+<div class="tables">
+  <div><h3 style="margin:.2rem 0">k = 5</h3><table id="t5"></table></div>
+  <div><h3 style="margin:.2rem 0">k = 20</h3><table id="t20"></table></div>
+</div>
+
+<details><summary>formula</summary>
+<pre>p̂ = x / n          z = Φ⁻¹(1 − α/2)   (95% → 1.960)
+
+centre = (p̂ + z²/2n) / (1 + z²/n)
+half   = z / (1 + z²/n) · √( p̂(1−p̂)/n + z²/4n² )
+
+lower = centre − half,  upper = centre + half</pre>
+<p>Why Wilson, not Wald (p̂ ± z√(p̂(1−p̂)/n)): Wald collapses to zero width at 5/5 and can leave [0,1]. Wilson shrinks toward 50% and stays sane at tiny n. Floor at 5/5 (95%) is only ~57% — the reason k=5 alone can't confirm a high bar.</p>
+<p>Verdict rule here: PASS if floor ≥ threshold, FAIL if ceiling ≤ threshold, else UNCLEAR (→ rerun at k=20, or mark unstable).</p>
+</details>
+
+<script>
+// inverse normal CDF (Acklam), ~1e-9 accuracy
+function zFor(conf){
+  const p=1-(1-conf)/2;
+  const a=[-3.969683028665376e+01,2.209460984245205e+02,-2.759285104469687e+02,1.383577518672690e+02,-3.066479806614716e+01,2.506628277459239e+00];
+  const b=[-5.447609879822406e+01,1.615858368580409e+02,-1.556989798598866e+02,6.680131188771972e+01,-1.328068155288572e+01];
+  const c=[-7.784894002430293e-03,-3.223964580411365e-01,-2.400758277161838e+00,-2.549732539343734e+00,4.374664141464968e+00,2.938163982698783e+00];
+  const d=[7.784695709041462e-03,3.224671290700398e-01,2.445134137142996e+00,3.754408661907416e+00];
+  const pl=0.02425,ph=1-pl;let q,r;
+  if(p<pl){q=Math.sqrt(-2*Math.log(p));return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+  if(p>ph){q=Math.sqrt(-2*Math.log(1-p));return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1)}
+  q=p-0.5;r=q*q;
+  return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+}
+function wilson(x,n,z){
+  const p=x/n,z2=z*z,den=1+z2/n;
+  const centre=(p+z2/(2*n))/den;
+  const half=z/den*Math.sqrt(p*(1-p)/n+z2/(4*n*n));
+  return {p,lower:Math.max(0,centre-half),centre,upper:Math.min(1,centre+half)};
+}
+function verdict(w,t){return w.lower>=t?'PASS':w.upper<=t?'FAIL':'UNCLEAR'}
+const pct=v=>(v*100).toFixed(1)+'%';
+const $=id=>document.getElementById(id);
+
+function table(el,k,z,t,curN,curX){
+  let h='<tr><th>x/k</th><th>p̂</th><th>floor</th><th>ceil</th><th>verdict</th></tr>';
+  for(let x=k;x>=0;x--){
+    const w=wilson(x,k,z),v=verdict(w,t);
+    h+=`<tr class="${k===curN&&x===curX?'cur':''}"><td>${x}/${k}</td><td>${pct(w.p)}</td><td>${pct(w.lower)}</td><td>${pct(w.upper)}</td><td class="${v}">${v}</td></tr>`;
+  }
+  el.innerHTML=h;
+}
+
+function render(){
+  const n=+$('n').value; $('x').max=n; if(+$('x').value>n)$('x').value=n;
+  const x=+$('x').value,conf=+$('c').value/100,t=+$('t').value/100;
+  const z=zFor(conf),w=wilson(x,n,z),v=verdict(w,t);
+  $('nO').value=n; $('xO').value=x; $('cO').value=`${conf*100}% (z=${z.toFixed(3)})`; $('tO').value=pct(t);
+  $('band').style.left=pct(w.lower); $('band').style.width=pct(w.upper-w.lower);
+  $('phat').style.left=`calc(${pct(w.p)} - 1px)`; $('thr').style.left=pct(t);
+  $('sP').textContent=pct(w.p); $('sL').textContent=pct(w.lower); $('sC').textContent=pct(w.centre); $('sU').textContent=pct(w.upper);
+  const cp=Math.round(conf*100);
+  $('words').innerHTML=`<b>${x} of ${n}</b> passed (${pct(w.p)}), but ${n} run${n===1?'':'s'} is a small sample. `+
+    `The true pass rate is plausibly anywhere from <b>${pct(w.lower)}</b> to <b>${pct(w.upper)}</b>. `+
+    `The <b>floor</b> is the pessimistic end: with ${cp}% confidence, the real rate is <b>at least ${pct(w.lower)}</b>. `+
+    `More runs → narrower band → higher floor.`;
+  $('verdict').textContent=v; $('verdict').className='verdict '+v;
+  $('rule').textContent=`floor ${pct(w.lower)} ${w.lower>=t?'≥':'<'} ${pct(t)} · ceiling ${pct(w.upper)} ${w.upper<=t?'≤':'>'} ${pct(t)}`;
+  table($('t5'),5,z,t,n,x); table($('t20'),20,z,t,n,x);
+}
+['n','x','c','t'].forEach(id=>$(id).addEventListener('input',render));
+render();
+</script>
+</body>
+</html>
